@@ -120,24 +120,38 @@ function confetti(){
   (function f(){x.clearRect(0,0,c.width,c.height);P.forEach(p=>{p.x+=p.vx;p.y+=p.vy;p.r+=.1;x.save();x.translate(p.x,p.y);x.rotate(p.r);x.fillStyle=p.c;x.fillRect(-p.s/2,-p.s/4,p.s,p.s/2);x.restore()});if(++t<200)requestAnimationFrame(f);else x.clearRect(0,0,c.width,c.height)})();
 }
 
+/* ---------- dificultad adaptativa ----------
+   Cada nivel empieza en un escalón (fácil 0, medio 1, difícil 2; hay un 3 "experto").
+   3 aciertos seguidos a la primera: sube un escalón. Una pregunta con 2 fallos: baja uno. */
+const TIER0={facil:0,medio:1,dificil:2},TIERN=['Suave','Media','Alta','Experta'];
+function adapt(lvl,onChange){
+  const a={tier:TIER0[lvl],streak:0,
+    good(){a.streak++;if(a.streak>=3&&a.tier<3){a.tier++;a.streak=0;onChange&&onChange(+1);return 1}return 0},
+    bad(){a.streak=0;if(a.tier>0){a.tier--;onChange&&onChange(-1);return -1}return 0},
+    html(){return`<span class="tier" title="Dificultad">Dificultad: ${TIERN[a.tier]} ${[0,1,2,3].map(k=>`<i class="${k<=a.tier?'on':''}"></i>`).join('')}</span>`}};
+  return a;
+}
+
 /* ---------- juegos de preguntas (Series, La compra, El intruso) ---------- */
 function quiz(ctx,o){
-  let i=0,errs=0;
+  let i=0,errs=0,note='';
+  const A=adapt(ctx.lvl);
   const wrap=document.createElement('div');wrap.className='qwrap';ctx.stage.appendChild(wrap);
-  const prog=()=>`<div class="prog">${Array.from({length:o.rounds},(_,k)=>`<span class="${k<i?'done':k===i?'now':''}"></span>`).join('')}</div>`;
+  const prog=()=>`<div class="prog">${Array.from({length:o.rounds},(_,k)=>`<span class="${k<i?'done':k===i?'now':''}"></span>`).join('')}</div>${A.html()}${note?`<div class="tnote">${note}</div>`:''}`;
   function next(){
-    if(i>=o.rounds){ctx.finish({errors:errs,limits:o.limits||[0,3]});return}
-    const q=o.make(i);
+    if(i>=o.rounds){ctx.finish({errors:errs,limits:o.limits||[0,3],text:`Has llegado a dificultad ${TIERN[A.tier].toLowerCase()}.`});return}
+    const q=o.make(i,A.tier);
     if(q.memo){
       wrap.innerHTML=`${prog()}<h3 class="qtitle">${q.memo.title}</h3>${q.memo.html}<button class="big-btn" id="qMemo">${q.memo.btn||'Ya me acuerdo'}</button>`;
       wrap.querySelector('#qMemo').onclick=()=>{ctx.sfx.flip();ask(q)};
     }else ask(q);
-    wrap.scrollTop=0;
+    wrap.scrollTop=0;note='';
   }
   function ask(q){
     const word=q.options.some(x=>String(x).length>4||isNaN(parseFloat(String(x))));
+    let fails=0;
     wrap.innerHTML=`${prog()}<h3 class="qtitle">${q.title}</h3>${q.html||''}
-      <div class="opts${q.options.length>4?' five':''}">${q.options.map((x,k)=>`<button class="opt${word?' word':''}" data-k="${k}">${U.esc(x)}</button>`).join('')}</div>
+      <div class="opts${q.options.length>4?' five':''}">${q.options.map((x,k)=>`<button class="opt${word?' word':''}" data-k="${k}">${q.optionsHTML?q.optionsHTML[k]:U.esc(x)}</button>`).join('')}</div>
       <div class="explain"></div>`;
     let locked=false;
     wrap.querySelectorAll('.opt').forEach(b=>b.onclick=()=>{
@@ -145,11 +159,14 @@ function quiz(ctx,o){
       if(+b.dataset.k===q.answer){
         locked=true;b.classList.add('ok');ctx.sfx.ok();
         wrap.querySelectorAll('.opt').forEach(x=>{if(x!==b)x.classList.add('off')});
-        const qq=wrap.querySelector('.item.q');if(qq){qq.textContent=q.options[q.answer];qq.classList.add('ok')}
+        const qq=wrap.querySelector('.item.q');if(qq){qq.innerHTML=q.optionsHTML?q.optionsHTML[q.answer]:U.esc(q.options[q.answer]);qq.classList.add('ok')}
         if(q.explain)wrap.querySelector('.explain').textContent=q.explain;
-        i++;setTimeout(next,q.explain?2000:1100);
+        if(fails===0&&A.good()>0)note='¡Muy bien! Sube la dificultad.';
+        i++;setTimeout(next,q.explain?2300:1100);
       }else{
-        errs++;ctx.sfx.bad();vibrate();b.classList.add('bad');setTimeout(()=>{b.classList.remove('bad');b.classList.add('off')},450);
+        errs++;fails++;ctx.sfx.bad();vibrate();b.classList.add('bad');setTimeout(()=>{b.classList.remove('bad');b.classList.add('off')},450);
+        if(fails===1)A.streak=0;
+        if(fails===2&&A.bad()<0)note='Bajamos un poco la dificultad.';
       }
     });
   }
@@ -196,5 +213,5 @@ function boot(){
     try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}
   }
 }
-return{register:g=>games.push(g),boot,confirm:confirmBox,quiz,options,U,sfx,audio};
+return{register:g=>games.push(g),boot,confirm:confirmBox,quiz,adapt,store:(k,v)=>{if(v===undefined)return(S.mem||{})[k];S.mem=S.mem||{};S.mem[k]=v;save()},options,U,sfx,audio};
 })();

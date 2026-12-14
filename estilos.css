@@ -84,12 +84,19 @@ header h2 small{display:block;font-family:Nunito,sans-serif;font-size:16px;font-
 .big-btn{min-height:70px;padding:0 30px;border-radius:20px;background:var(--teal);color:#fff;font-size:24px;box-shadow:0 5px 0 var(--teal2);display:flex;align-items:center;gap:10px;justify-content:center}
 .big-btn:active{transform:translateY(3px);box-shadow:0 2px 0 var(--teal2)}
 
+.tier{display:flex;align-items:center;gap:5px;font-size:17px;color:var(--soft)}
+.tier i{width:14px;height:14px;border-radius:4px;background:#e5dccb;display:inline-block}
+.tier i.on{background:var(--teal)}
+.tnote{font-size:19px;color:var(--teal);font-weight:900}
+.opt svg,.item svg{height:1.9em;width:auto;display:block;margin:auto}
 /* La compra */
 .cart{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;width:100%;max-width:820px}
 .prod{background:#fff;border:3px solid #ecdcbc;border-radius:20px;padding:12px;display:flex;flex-direction:column;align-items:center;gap:4px}
 .prod svg{width:96px;height:96px}
 .prod b{font-size:24px}
 .prod span{font-size:34px;font-weight:900;color:var(--coral)}
+.prod em{font-style:normal;font-size:17px;font-weight:900;background:#ffe08a;border-radius:10px;padding:2px 10px}
+.prod small{font-size:18px;color:var(--soft)}
 .covered{width:100%;max-width:820px;min-height:130px;border-radius:24px;background:repeating-linear-gradient(45deg,#e9dcc0 0 18px,#f2e7cf 18px 36px);display:grid;place-items:center;font-size:24px;color:var(--soft);text-align:center;padding:16px}
 
 /* Parejas */

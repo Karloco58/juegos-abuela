@@ -1,4 +1,4 @@
-/* La compra: memoriza los productos y sus precios y responde */
+/* La compra: memoriza los productos, cantidades, ofertas y precios, y responde */
 (()=>{
 const {rnd,pick,shuffle,euro,esc}=App.U;
 const I=(b)=>`<svg viewBox="0 0 64 64">${b}</svg>`;
@@ -18,36 +18,53 @@ const PROD=[
   {n:'Patatas',a:'las patatas',i:I('<ellipse cx="24" cy="38" rx="14" ry="11" fill="#c99a5b"/><ellipse cx="42" cy="34" rx="12" ry="10" fill="#d8ab6c"/><circle cx="20" cy="36" r="1.5" fill="#8a6230"/><circle cx="44" cy="32" r="1.5" fill="#8a6230"/>')},
   {n:'Aceite',a:'el aceite',i:I('<path d="M26 8h12v8l4 6v34H22V22l4-6z" fill="#d7c83a" stroke="#8f8a1e" stroke-width="2.5"/><rect x="24" y="32" width="16" height="12" fill="#4c8b3a"/>')}
 ];
-const CFG={
-  facil:{n:2,lo:1,hi:5,half:false,q:['total','precio'],bills:[10]},
-  medio:{n:3,lo:1,hi:9,half:false,q:['total','precio','cambio'],bills:[10,20]},
-  dificil:{n:4,lo:1,hi:9,half:true,q:['total','cambio','caro','precio'],bills:[20,50]}
-};
+const T=[
+  {n:3,price:()=>rnd(1,6),offer:false,qty:false,q:['total','precio','caro'],steps:[1,2]},
+  {n:4,price:()=>rnd(1,9),offer:false,qty:false,q:['total','precio','cambio','dos','cual'],steps:[1,2]},
+  {n:5,price:()=>rnd(1,19)/2,offer:true,qty:true,q:['total','cambio','precio','cual','oferta'],steps:[.5,1]},
+  {n:6,price:()=>rnd(5,99)/10,offer:true,qty:true,q:['total','cambio','dos','oferta','precio'],steps:[.1,.5,1]}
+];
 const r2=x=>Math.round(x*100)/100;
-function round(cfg){
-  const items=shuffle(PROD.slice()).slice(0,cfg.n).map(p=>({...p,p:cfg.half?rnd(cfg.lo*2,cfg.hi*2)/2:rnd(cfg.lo,cfg.hi)}));
-  // precios distintos para que "el más caro" no tenga empate
-  if(new Set(items.map(x=>x.p)).size<items.length)return round(cfg);
-  const total=r2(items.reduce((a,x)=>a+x.p,0));
-  const step=cfg.half?.5:1;
-  const near=v=>[v+step,v-step,v+2*step,v-2*step,v+1,v-1,v+3*step].map(r2).filter(x=>x>0&&x!==v);
-  const kind=pick(cfg.q);
+const OFF={
+  '3x2':{qty:3,cost:p=>2*p,txt:'3x2',how:'Te llevas 3 y pagas 2'},
+  '-20':{qty:1,cost:p=>r2(p*.8),txt:'−20 %',how:'20 % de descuento'},
+  'mitad':{qty:2,cost:p=>r2(p*1.5),txt:'2ª a mitad',how:'La segunda unidad a mitad de precio'}
+};
+function round(tier){
+  const t=T[tier];
+  const items=shuffle(PROD.slice()).slice(0,t.n).map(p=>({...p,p:r2(t.price()),q:1,off:null}));
+  if(new Set(items.map(x=>x.p)).size<items.length)return round(tier);
+  if(t.qty)items.forEach(x=>{if(Math.random()<.35)x.q=2});
+  if(t.offer){const o=pick(items),k=pick(tier===3?Object.keys(OFF):['3x2','-20']);o.off=k;o.q=OFF[k].qty}
+  items.forEach(x=>x.cost=x.off?OFF[x.off].cost(x.p):r2(x.p*x.q));
+  const total=r2(items.reduce((a,x)=>a+x.cost,0));
+  const near=v=>{const out=[];t.steps.forEach(s=>{out.push(r2(v+s),r2(v-s),r2(v+2*s))});return out.filter(x=>x>0&&x!==v)};
+  const opts=(ans,extra)=>{const o=App.options(euro(ans),near(ans).concat(extra||[]).map(euro));return o};
+  const line=x=>`${x.q>1?x.q+' × ':''}${euro(x.p)}${x.off?` (${OFF[x.off].txt})`:''}`;
   const memo={title:'Fíjate bien en la compra',btn:'Ya me acuerdo, tápala',
-    html:`<div class="cart">${items.map(x=>`<div class="prod">${x.i}<b>${esc(x.n)}</b><span>${euro(x.p)}</span></div>`).join('')}</div>`};
+    html:`<div class="cart">${items.map(x=>`<div class="prod">${x.i}<b>${esc(x.n)}</b>${x.q>1?`<small>${x.q} unidades</small>`:''}<span>${euro(x.p)}</span>${x.q>1?'<small>cada una</small>':''}${x.off?`<em>${OFF[x.off].txt}</em>`:''}</div>`).join('')}</div>`};
   const cover=`<div class="covered">La compra está tapada.<br>¿Te acuerdas?</div>`;
-  if(kind==='total'){const o=App.options(euro(total),near(total).map(euro));return{memo,title:'¿Cuánto cuesta todo junto?',html:cover,...o,explain:`${items.map(x=>euro(x.p)).join(' + ')} = ${euro(total)}`}}
-  if(kind==='precio'){const it=pick(items),o=App.options(euro(it.p),items.filter(x=>x!==it).map(x=>euro(x.p)).concat(near(it.p).map(euro)));return{memo,title:`¿Cuánto ${/^l[oa]s /.test(it.a)?'costaban':'costaba'} ${it.a}?`,html:cover,...o,explain:`${it.n}: ${euro(it.p)}`}}
-  if(kind==='cambio'){const bill=cfg.bills.find(b=>b>total)||50,ch=r2(bill-total),o=App.options(euro(ch),near(ch).map(euro));return{memo,title:`Pagas con un billete de ${bill} €. ¿Cuánto te devuelven?`,html:cover,...o,explain:`Todo cuesta ${euro(total)}. ${bill} − ${euro(total).replace(' €','')} = ${euro(ch)}`}}
+  let kind=pick(t.q);
+  const simple=items.filter(x=>x.q===1&&!x.off);
+  if(kind==='dos'&&simple.length<2)kind='total';
+  if(kind==='oferta'&&!items.some(x=>x.off))kind='total';
+  const art=x=>x.a,verb=x=>/^l[oa]s /.test(x.a)?'costaban':'costaba';
+  if(kind==='total')return{memo,title:'¿Cuánto cuesta toda la compra?',html:cover,...opts(total),explain:`${items.map(line).join(' + ')} = ${euro(total)}`};
+  if(kind==='precio'){const it=pick(items);return{memo,title:`¿Cuánto ${verb(it)} ${art(it)}${it.q>1?' (cada unidad)':''}?`,html:cover,...opts(it.p,items.filter(x=>x!==it).map(x=>x.p)),explain:`${it.n}: ${euro(it.p)}`}}
+  if(kind==='cambio'){const bill=[10,20,50].find(b=>b>total)||100,ch=r2(bill-total);return{memo,title:`Pagas todo con un billete de ${bill} €. ¿Cuánto te devuelven?`,html:cover,...opts(ch),explain:`La compra cuesta ${euro(total)}, así que te devuelven ${bill} € − ${euro(total)} = ${euro(ch)}`}}
+  if(kind==='dos'){const [x,y]=shuffle(simple.slice()).slice(0,2),s=r2(x.p+y.p);return{memo,title:`¿Cuánto cuestan juntos ${art(x)} y ${art(y)}?`,html:cover,...opts(s),explain:`${euro(x.p)} + ${euro(y.p)} = ${euro(s)}`}}
+  if(kind==='cual'){const it=pick(items),o=App.options(it.n,items.filter(x=>x!==it).map(x=>x.n));return{memo,title:`¿Qué producto costaba ${euro(it.p)}?`,html:cover,...o,explain:`${it.n}: ${euro(it.p)}`}}
+  if(kind==='oferta'){const it=items.find(x=>x.off);return{memo,title:`${art(it)[0].toUpperCase()+art(it).slice(1)} ${/^l[oa]s /.test(it.a)?'estaban':'estaba'} en oferta (${OFF[it.off].txt}). ¿Cuánto pagas por ${({el:'él',la:'ella',los:'ellos',las:'ellas'})[it.a.split(' ')[0]]}?`,html:cover,...opts(it.cost,[r2(it.p*it.q)]),explain:`${OFF[it.off].how}: pagas ${euro(it.cost)} en vez de ${euro(r2(it.p*it.q))}`}}
   const top=items.reduce((a,x)=>x.p>a.p?x:a),o=App.options(top.n,items.filter(x=>x!==top).map(x=>x.n));
   return{memo,title:'¿Qué era lo más caro?',html:cover,...o,explain:`${top.n}: ${euro(top.p)}`};
 }
 App.register({
-  id:'compra',name:'La compra',sub:'Recuerda los precios',
+  id:'compra',name:'La compra',sub:'Recuerda precios y ofertas',
   color:'#c9483a',dark:'#c9483a',
   icon:'<svg viewBox="0 0 48 48"><path d="M4 8h6l5 24h24l5-16H13" fill="none" stroke="#fff" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/><circle cx="18" cy="40" r="3.5" fill="#fff"/><circle cx="36" cy="40" r="3.5" fill="#fff"/><text x="28" y="27" fill="#fff" font-family="Nunito,sans-serif" font-weight="900" font-size="11" text-anchor="middle">€</text></svg>',
-  how:'Primero verás unos productos con su precio. Fíjate bien y, cuando te los sepas, pulsa "Ya me acuerdo". La compra se tapa y te haré una pregunta: cuánto cuesta todo, cuánto costaba algo o cuánto te devuelven. Toca la respuesta correcta. Son 8 compras.',
-  levels:{facil:'2 productos, euros enteros',medio:'3 productos y calcular la vuelta',dificil:'4 productos con céntimos'},
-  start(ctx){App.quiz(ctx,{rounds:8,limits:[1,3],make:()=>round(CFG[ctx.lvl])})}
+  how:'Primero verás la compra: productos, cuántas unidades, precios y alguna oferta (3x2, −20 %, la segunda a mitad de precio). Fíjate bien y pulsa "Ya me acuerdo". La compra se tapa y te pregunto: cuánto cuesta todo, cuánto te devuelven, qué costaba algo… Si aciertas seguido, la lista se hace más larga y con céntimos. Son 10 compras.',
+  levels:{facil:'Empieza con 3 productos y euros enteros',medio:'Empieza con 4 productos y la vuelta',dificil:'Empieza con 5 productos, unidades y ofertas'},
+  start(ctx){App.quiz(ctx,{rounds:10,limits:[1,4],make:(i,tier)=>round(tier)})}
 });
-App._compra={round,CFG};
+App._compra={round,T};
 })();
