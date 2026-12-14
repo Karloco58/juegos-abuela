@@ -2,9 +2,9 @@
 (()=>{
 const {rnd,pick,shuffle}=App.U;
 const CFG={
-  facil:{ops:['+','−'],max:20,eqs:4,hide:4,per:1,bw:9,bh:9,boards:4},
-  medio:{ops:['+','−','×'],max:50,eqs:6,hide:6,per:1,bw:11,bh:11,boards:4},
-  dificil:{ops:['+','−','×','÷'],max:100,eqs:7,hide:10,per:2,bw:11,bh:11,boards:5}
+  facil:{ops:['+','−'],max:20,eqs:8,ratio:1,minHide:8,bw:11,bh:13,boards:4},
+  medio:{ops:['+','−','×'],max:50,eqs:10,ratio:1,minHide:10,bw:11,bh:13,boards:4},
+  dificil:{ops:['+','−','×','÷'],max:100,eqs:12,ratio:1,minHide:12,bw:11,bh:13,boards:5}
 };
 
 /* ---------- generador ---------- */
@@ -27,6 +27,26 @@ function makeEq(op,k,v,max){
   }
   const r=[A,B,C];
   return r.every(x=>Number.isInteger(x)&&x>=1&&x<=max)?r:null;
+}
+/* Resolvedor por lógica: repite "si una cuenta tiene un solo hueco, ese número
+   sale de las otras dos" hasta llenar el tablero. Devuelve true si lo consigue. */
+function deducible(p,known){
+  const k=known||p.cells.map(c=>c.t!=='n'||!c.h||c.f!=null);
+  let prog=true;
+  while(prog){
+    prog=false;
+    for(const e of p.eqs){
+      const u=[e[0],e[2],e[4]].filter(i=>!k[i]);
+      if(u.length===1){k[u[0]]=true;prog=true}
+    }
+  }
+  return k.every(Boolean);
+}
+// casillas que ahora mismo tienen una única opción (para la pista)
+function forced(p){
+  const k=p.cells.map(c=>c.t!=='n'||!c.h||c.f!=null),out=[];
+  for(const e of p.eqs){const u=[e[0],e[2],e[4]].filter(i=>!k[i]);if(u.length===1)out.push(u[0])}
+  return[...new Set(out)];
 }
 function build(cfg){
   for(let attempt=0;attempt<400;attempt++){
@@ -71,13 +91,19 @@ function build(cfg){
     const list=[...g.values()],idx=new Map(list.map((x,i)=>[x,i]));
     const cells=list.map(x=>({r:x.r-mnR,c:x.c-mnC,t:x.t,v:x.v,h:false,f:null}));
     const E=eqs.map(e=>e.keys.map(k=>idx.get(g.get(k))));
-    // elegir huecos
-    const cnt=E.map(()=>0),nums=shuffle(list.filter(x=>x.t==='n'));
-    let hidden=0;
-    const can=x=>!cells[idx.get(x)].h&&x.eqs.every(e=>cnt[e]<cfg.per);
-    const hide=x=>{cells[idx.get(x)].h=true;x.eqs.forEach(e=>cnt[e]++);hidden++};
-    E.forEach((e,i)=>{if(cnt[i])return;const c=nums.find(x=>x.eqs.length===1&&x.eqs.includes(i)&&can(x))||nums.find(x=>x.eqs.includes(i)&&can(x));if(c)hide(c)});
-    for(const x of nums){if(hidden>=cfg.hide)break;if(can(x))hide(x)}
+    // elegir huecos: se ocultan números uno a uno solo si el tablero sigue
+    // pudiéndose resolver por lógica (siempre hay una casilla con una única opción)
+    const nums=shuffle(cells.map((x,i)=>i).filter(i=>cells[i].t==='n'));
+    const target=Math.round(nums.length*cfg.ratio);let hidden=0;
+    const P={cells,eqs:E};
+    for(const i of nums){
+      if(hidden>=target)break;
+      cells[i].h=true;
+      if(deducible(P))hidden++;else cells[i].h=false;
+    }
+    // cada cuenta debe tener al menos un hueco
+    if(E.some(e=>![e[0],e[2],e[4]].some(i=>cells[i].h)))continue;
+    if(hidden<cfg.minHide)continue;
     const tiles=cells.filter(x=>x.h).map(x=>({v:x.v,u:false})).sort((a,b)=>a.v-b.v);
     return {W:mxC-mnC+1,H:mxR-mnR+1,cells,eqs:E,tiles};
   }
@@ -150,7 +176,8 @@ App.register({
   levels:{facil:'4 tableros de sumas y restas',medio:'4 tableros con multiplicaciones',dificil:'5 tableros con las cuatro operaciones'},
   canResume:s=>!!(s&&s.p),
   start(ctx,saved){
-    const cfg=CFG[ctx.lvl];
+    // con la tablet tumbada, tableros más anchos que altos para aprovechar la pantalla
+    const land=innerWidth>innerHeight*1.1,base=CFG[ctx.lvl],cfg=land?Object.assign({},base,{bw:base.bh,bh:base.bw}):base;
     let G=saved||{lvl:ctx.lvl,idx:0,total:cfg.boards,err:0,hints:0,p:build(cfg)};
     const persist=()=>ctx.saveState(Object.assign(G,{secs:ctx.secs()}));
     persist();
@@ -251,7 +278,7 @@ App.register({
     st.querySelector('#bHint').onclick=()=>{
       if(busy)return;App.audio();const p=P(),sol=completion(p);if(!sol)return;
       const open=p.cells.map((x,i)=>i).filter(i=>p.cells[i].h&&p.cells[i].f==null);if(!open.length)return;
-      const ci=pick(open),ti=p.tiles.findIndex(t=>!t.u&&t.v===sol[ci]);if(ti<0)return;
+      const fc=forced(p),ci=fc.length?pick(fc):pick(open),ti=p.tiles.findIndex(t=>!t.u&&t.v===sol[ci]);if(ti<0)return;
       G.hints++;clearSel();busy=true;
       const tEl=tileEl(ti),cEl=holeEl(ci),a=tEl.getBoundingClientRect(),b=cEl.getBoundingClientRect();
       const g=tEl.cloneNode(true);g.classList.add('ghost','fly');g.style.cssText=`left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
@@ -270,5 +297,5 @@ App.register({
   }
 });
 // para las pruebas automáticas
-App._cuentas={build,canPlace,completion,CFG,holds};
+App._cuentas={build,canPlace,completion,CFG,holds,deducible,forced};
 })();

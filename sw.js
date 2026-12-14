@@ -1,6 +1,6 @@
 /* Guarda la app en el dispositivo para que funcione sin internet.
    Al cambiar cualquier archivo, sube la VERSION para que se actualice. */
-const VERSION='juegos-lourdes-v1';
+const VERSION='juegos-lourdes-v2';
 const FILES=['./','index.html','estilos.css','manifest.webmanifest','icono-192.png','icono-512.png','icono-maskable-512.png',
   'js/base.js','js/cuentas.js','js/series.js','js/parejas.js','js/compra.js','js/rapido.js','js/intruso.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(VERSION).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
